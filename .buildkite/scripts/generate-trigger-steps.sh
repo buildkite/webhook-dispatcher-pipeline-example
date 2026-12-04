@@ -46,10 +46,11 @@ else
   DIFF_RANGE="origin/${DEFAULT_BRANCH}...HEAD"
 fi
 
-CHANGED_FILES="$(git diff --name-only "${DIFF_RANGE}" 2>/dev/null || true)"
-
-if [[ "${TRIGGER_ALL}" == false && -z "${CHANGED_FILES}" ]]; then
+# An empty diff is a valid result (e.g. a push that reverts the PR back to the
+# base branch); only fall back to triggering everything when git itself fails.
+if ! CHANGED_FILES="$(git diff --name-only "${DIFF_RANGE}" 2>/dev/null)"; then
   echo "# warning: could not determine changed files (range: ${DIFF_RANGE}); triggering all downstream pipelines" >&2
+  TRIGGER_ALL=true
 fi
 
 echo "steps:"
@@ -62,7 +63,7 @@ while IFS=':' read -r watched_path pipeline_slug || [[ -n "${watched_path}" ]]; 
   pipeline_slug="${pipeline_slug%$'\r'}"   # tolerate CRLF line endings
 
   should_trigger=false
-  if [[ "${TRIGGER_ALL}" == true || -z "${CHANGED_FILES}" ]]; then
+  if [[ "${TRIGGER_ALL}" == true ]]; then
     should_trigger=true
   elif echo "${CHANGED_FILES}" | grep -E "^$(regex_escape "${watched_path}")/" >/dev/null; then
     should_trigger=true
